@@ -71,7 +71,7 @@ v1.2.1には以下の①〜⑦と新版辞書を含みます。旧v1.2.0 ZIPは�
 
 #### v1.2.1 — 2026-11-03：タグ・翻訳CSV更新
 
-タグ辞書`tags_merged_dedup.csv`を503,976行へ更新しました（従来447,638行から56,338行追加）。翻訳辞書`merged_translations_dedup.csv`はヘッダーを除き55,570件です。同じ2ファイルをNeo版とComfyUI JP Assist版に収録します。
+タグ辞書`tags_merged_dedup.csv`を503,976行へ更新しました（従来447,638行から56,338行追加）。翻訳辞書`merged_translations_dedup.csv`は当時55,570件で、2026-11-29更新版は72,822件です（ヘッダーを除く）。同じ2ファイルをNeo版とComfyUI JP Assist版に収録します。
 
 追加のON/OFF設定はありません。タグCSVと翻訳CSVは別々に選択し、保存済みの選択・順序を維持してください。既にこの2ファイルを選択している場合は選び直す必要はありません。辞書を再読み込みし、必要に応じて作業保存後にブラウザーを再読み込みしてください。キャッシュが残る場合は利用者のタイミングで次回本体起動時に反映できます。更新処理は本体の再起動や設定変更を行いません。
 
@@ -736,7 +736,7 @@ The new settings appear the next time Forge starts after the update. Select **Ap
 
 #### v1.2.1 — 2026-11-03: Updated tag and translation CSVs
 
-Updated `tags_merged_dedup.csv` to 503,976 rows, adding 56,338 to the previous 447,638. `merged_translations_dedup.csv` contains 55,570 data rows excluding its header. Both Neo and ComfyUI JP Assist ship the same two dictionary files.
+Updated `tags_merged_dedup.csv` to 503,976 rows, adding 56,338 to the previous 447,638. `merged_translations_dedup.csv` contained 55,570 data rows in that update. The 2026-11-29 update contains 72,822 data rows, excluding the header. Both Neo and ComfyUI JP Assist ship the same two dictionary files.
 
 No new switch. Select tag and translation files separately and retain saved selections/order. Existing selections of these filenames need no change. Reload dictionaries and, when needed, save work before reloading the browser; remaining runtime caches can refresh on your next planned application start. This update does not restart the app or change settings. It does not add or re-enable Hugging Face automatic downloads. Saved settings, workflows, search/insertion behavior and other CSVs are preserved.
 
