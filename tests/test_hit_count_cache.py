@@ -82,8 +82,10 @@ def test_short_query_reuses_count_across_rank_mode_and_pool(tmp_path):
     blobs = index["search_blobs"] = CountedBlobs(index["search_blobs"])
     request = replace(request, query="a")
     first = store.search(request)
-    assert blobs.iterations == 1, "an incomplete short-query prefilter still needs an exact full count"
+    assert blobs.iterations == 0, "common canonical prefixes have an indexed exact all-field count"
     store.search(replace(request, limit=1, substring_only=True))
+    assert blobs.iterations == 1, "explicit substring ranking builds its complete hit list once"
+    store.search(replace(request, limit=2, substring_only=True))
     assert blobs.iterations == 1
     for mode in ["Legacy", "Count", "Relevance"]:
         assert store.search(replace(request, candidate_sort_mode=mode, limit=250))["matched_count"] == first["matched_count"]

@@ -324,6 +324,29 @@ class FastSearchQueryMixin:
                 counts.popitem(last=False)
         return count
 
+    def _match_reason(self, query, request, prefix_mode, row, group):
+        canonical, aliases, translations = group
+        if prefix_mode and not request.substring_only and canonical.startswith(query):
+            return None
+        best = self._field_score(canonical, query, request.substring_only)
+        winner = None
+        for kind, enabled, terms, raw, sep in (
+            ("translation", request.search_translations, translations, row[4], ", "),
+            ("alias", request.search_aliases, aliases, row[3], ","),
+        ):
+            if not enabled or best == 0:
+                continue
+            for term in terms:
+                rank = self._field_score(term, query, request.substring_only)
+                if rank < best:
+                    best, winner = rank, (kind, raw, sep, term)
+                    if best == 0:
+                        break
+        if winner:
+            kind, raw, sep, term = winner
+            return [kind, next(word for word in raw.split(sep) if normalize_search(word) == term)]
+        return None
+
     def search(self, request: SearchRequest) -> dict[str, Any]:
         started = time.perf_counter()
         query = normalize_search(
@@ -378,9 +401,28 @@ class FastSearchQueryMixin:
             else "Prefix"
         )
         prefix_mode = candidate_sort_mode == "Prefix"
+        short_ascii = len(query) <= 2 and query.isascii()
+        short_count_query = candidate_sort_mode == "Count" and short_ascii
         other_short_hits = None
         known_count = None
-        if (
+        ranked_prefix = None
+        if short_ascii and query.isalpha() and request.search_aliases and request.search_translations:
+            known_count = index["short_hit_counts"].get(query, 0)
+        if prefix_mode and not request.substring_only and short_ascii and query.isalpha():
+            order = index.get("short_prefix_order")
+            ids = compact_index_get(order, query) if order is not None else None
+            if ids is not None and len(ids) >= limit:
+                head = ids[:limit]
+                # With zero source penalty, these canonical matches cannot be
+                # displaced by an alias, infix, or later canonical match.
+                if all(not self._source_penalty(request.prompt_mode, rows[i][5], request.context_natural) for i in head):
+                    ranked_prefix = head
+        if ranked_prefix is not None:
+            candidate_ids, candidate_set_is_complete = ranked_prefix, True
+            if known_count is None:
+                prefixes, others = self._short_prefix_hits(index, query, request.search_aliases, request.search_translations)
+                known_count = len(prefixes) + len(others)
+        elif (
             prefix_mode and len(query) < 3 and query.isascii() and "\x1f" not in query
             and field_groups is not None and blobs and isinstance(blobs[0], tuple)
         ):
@@ -389,6 +431,10 @@ class FastSearchQueryMixin:
             )
             candidate_set_is_complete = True
             known_count = len(candidate_ids) + len(other_short_hits)
+        elif short_count_query:
+            # Count mode visits count_order below. Building word-prefix
+            # postings here would repeat work without affecting its ranking.
+            candidate_ids, candidate_set_is_complete = (), False
         else:
             candidate_ids, candidate_set_is_complete = self._candidate_ids(index, query, request.substring_only)
         scored: list[tuple[tuple[Any, ...], int, int, int]] = []
@@ -477,12 +523,6 @@ class FastSearchQueryMixin:
             return True
 
         count_short_complete = False
-        short_count_query = (
-            candidate_sort_mode == "Count"
-            and not candidate_set_is_complete
-            and len(query) < 3
-            and query.isascii()
-        )
         if short_count_query:
             # For one- and two-character searches, scan the compact count-ranked
             # row IDs and stop once the exact top pool is known. Sources ranked
@@ -538,7 +578,7 @@ class FastSearchQueryMixin:
                 if request.substring_only or sum(item[1] <= 1 for item in scored) < limit:
                     for row_id in other_short_hits:
                         consider(row_id)
-            elif prefix_mode and candidate_set_is_complete:
+            elif prefix_mode and candidate_set_is_complete and ranked_prefix is None:
                 known_count = len(scored)
 
         # Prefix indexing is deliberately compact. If it produced fewer than
@@ -617,6 +657,10 @@ class FastSearchQueryMixin:
             # Preserve source priority and original merged CSV order for the
             # client-side frequency tie-breaker without changing old fields.
             item.extend([source_penalty, row_id])
+            if field_groups is not None:
+                reason = self._match_reason(query, request, prefix_mode, row, field_groups[row_id])
+                if reason:
+                    item.append(reason)
             output.append(item)
 
         search_only_ms = round(
@@ -627,7 +671,7 @@ class FastSearchQueryMixin:
         count_started = time.perf_counter()
         matched_count = self._matched_count(
             index, query, request.search_aliases, request.search_translations,
-            candidate_ids if candidate_set_is_complete and "\x1f" not in query else None,
+            candidate_ids if candidate_set_is_complete and ranked_prefix is None and "\x1f" not in query else None,
             len(scored), known_count,
         )
         count_ms = round((time.perf_counter() - count_started) * 1000, 2)

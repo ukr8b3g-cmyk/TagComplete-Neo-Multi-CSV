@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from array import array
+from collections import Counter
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -154,6 +155,8 @@ class FastSearchIndexMixin:
         prefix_lists: dict[str, list[int]] = {}
         unicode_gram_lists: dict[str, list[int]] = {}
         ascii_trigram_lists: dict[str, list[int]] = {}
+        short_hit_counts = Counter()
+        latin_runs = re.compile(r"[a-z]+")
         for index, key in enumerate(order):
             record = merged[key]
             aliases = tuple(record.aliases.values())
@@ -194,6 +197,13 @@ class FastSearchIndexMixin:
                 if value
             )
             rows.append(row)
+            # At most 26 + 26² counts for the entire dictionary. Each row
+            # contributes once even if its name, alias and translation match.
+            short_terms = set()
+            for run in latin_runs.findall(" ".join(normalised_fields)):
+                short_terms.update(run)
+                short_terms.update(run[i:i + 2] for i in range(len(run) - 1))
+            short_hit_counts.update(short_terms)
             field_groups.append(
                 (tag_field, alias_fields, translation_fields)
             )
@@ -273,6 +283,17 @@ class FastSearchIndexMixin:
             reverse=True,
         )
         count_order = array("I", counted_row_ids)
+        # Rank canonical one/two-letter prefixes once. An exact name leads its
+        # own bucket even when a longer tag has a much larger post count.
+        short_prefixes = {}
+        for row_id, (name, _, _) in enumerate(field_groups):
+            for size in range(1, min(2, len(name)) + 1):
+                prefix = name[:size]
+                if not (prefix.isascii() and prefix.isalpha()):
+                    break
+                short_prefixes.setdefault(prefix, []).append(row_id)
+        for prefix, ids in short_prefixes.items():
+            ids.sort(key=lambda i: (field_groups[i][0] != prefix, -int(rows[i][2] or 0), rows[i][0].casefold(), i))
         self.build_count += 1
         return {
             "version": CACHE_VERSION,
@@ -285,6 +306,8 @@ class FastSearchIndexMixin:
             "prefix_index": prefix_index,
             "unicode_gram_index": unicode_gram_index,
             "ascii_trigram_index": ascii_trigram_index,
+            "short_prefix_order": build_compact_index(short_prefixes),
+            "short_hit_counts": dict(short_hit_counts),
             "count_order": count_order,
             "non_count_ids": non_count_ids,
             "build_ms": round(
@@ -397,6 +420,8 @@ class FastSearchIndexMixin:
                     and is_compact_index(
                         payload.get("ascii_trigram_index")
                     )
+                    and is_compact_index(payload.get("short_prefix_order"))
+                    and isinstance(payload.get("short_hit_counts"), dict)
                     and isinstance(payload.get("count_order"), array)
                     and isinstance(payload.get("non_count_ids"), array)
                 ):

@@ -42,7 +42,7 @@ except (ImportError, ModuleNotFoundError):
 _iter_rows = DataStore._iter_rows
 _as_mapping = DataStore._as_mapping
 
-CACHE_VERSION = 8
+CACHE_VERSION = 9
 FILE_CACHE_VERSION = 2
 PREFIX_MAX_LENGTH = 3
 DEFAULT_RESULT_LIMIT = 250
@@ -140,6 +140,9 @@ def is_compact_index(index: object) -> bool:
     )
 
 
+_KANA_FOLD = str.maketrans({code: code - 0x60 for code in (*range(0x30a1, 0x30f7), 0x30fd, 0x30fe)})
+
+
 def normalize_search(
     value: Any,
     preserve_trailing_separator: bool = False,
@@ -147,6 +150,8 @@ def normalize_search(
     """Normalise search text while optionally keeping a final underscore."""
 
     text = unicodedata.normalize("NFKC", _clean(value)).casefold()
+    if not text.isascii():
+        text = text.translate(_KANA_FOLD)
     trailing_separator = (
         preserve_trailing_separator and text.endswith("_")
     )

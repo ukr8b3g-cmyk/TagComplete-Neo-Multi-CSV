@@ -8,19 +8,19 @@ const source = fs.readFileSync(path.join(root, "javascript/tagAutocomplete.js"),
 const core = require(path.join(root, "javascript/tacjp_core.js"));
 const types = {tag: 1, extra: 2, embedding: 3, lora: 4, wildcardTag: 5, umiWildcard: 6};
 const candidate = (i, type = types.tag) => ({text: `blue_${i}`, type, count: 100, matchScore: 0});
-async function search({parser = [], legacy = [], config = {}, query = "blue", index = new Map()} = {}) {
+async function search({parser = [], legacy = [], extras = [], config = {}, query = "blue", index = new Map()} = {}) {
     const state = {}, context = {TACJPCore: core, TAC_CFG: {
         candidateSortMode: "Legacy", useIndexedSearch: false, promptMode: "Tag",
         includeEmbeddingsInNormalResults: false, frequencySort: false, showAllResults: false, maxResults: 20,
         alias: {searchByAlias: true}, translation: {searchByTranslation: true}, extra: {extraFile: "None"}, ...config},
-        tagsLoaded: true, allTags: legacy, translations: new Map(), tagIndex: index, extras: [],
+        tagsLoaded: true, allTags: legacy, translations: new Map(), tagIndex: index, extras,
         ResultType: types, AutocompleteResult: class {constructor(text, type) {this.text = text;this.type = type;}},
         isEnabled: () => true, isAutocompleteGenerationCurrent: () => true,
         processParsers: async () => parser.length ? [parser] : [], getSortFunction: () => () => 0,
         isSingleCharacterPunctuationQuery: () => false, requestAnimationFrame: fn => fn(),
         addResultsToList(_a, results, _q, _reset, _timing, summary) {state.results = Array.from(results);state.summary = summary;},
         showResults() {}, hideResults() {}, getTextAreaIdentifier: () => ".positive",
-        getUseCounts: async () => [{name: "blue_249", type: types.tag, count: 99}],
+        getUseCounts: async (names, kinds) => { state.usage = Array.from(names, (n,i) => [n,kinds[i]]); return [{name: "blue_249", type: types.tag, count: 99}]; },
         calculateUsageBias: (_result, _count, uses) => uses,
     };
     vm.createContext(context);
@@ -30,6 +30,19 @@ async function search({parser = [], legacy = [], config = {}, query = "blue", in
     return state;
 }
 (async () => {
+    const usageCandidates = [{text:"azure", type:types.tag}, {text:"blue_emb", type:types.embedding}];
+    for (const include of [true,false]) {
+        const state = await search({parser:usageCandidates,config:{frequencySort:true,frequencyIncludeAlias:include}});
+        assert.deepEqual(state.usage, include ? [["azure",types.tag],["blue_emb",types.embedding]] : [["blue_emb",types.embedding]]);
+    }
+    for (const mode of ["Prefix", "Count", "Legacy", "Relevance"]) {
+        const state = await search({query: "*てーる", extras: [["custom_tail", 0, "Custom", "", "尻尾;ツインテール"]],
+            config: {candidateSortMode: mode, extra: {extraFile: "extra.csv"}}});
+        assert.deepEqual(state.results.map(r => r.text), ["custom_tail"]);
+        const result = state.results[0];
+        assert.equal(result.substringOnly, true);
+        assert.deepEqual(core.matchReason(result, "てーる", {translations:true, substring:true}), ["translation", "ツインテール"]);
+    }
     const names = [
         ["brown_hair", 0, 9000, "brunette"], ["uneven_eyes", 0, 40, ""],
         ["expressionless", 0, 8000, "unexpressive"], ["une", 0, 1, ""],

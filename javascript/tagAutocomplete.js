@@ -1062,16 +1062,6 @@ function addResultsToList(textArea, results, tagword, resetList, timingSequence 
     }
 
     const fragment = document.createDocumentFragment();
-    const normalizeDisplaySearch = (value, preserveTrailingSeparator = false) => globalThis.TACJPCore?.normalizeSearch
-        ? globalThis.TACJPCore.normalizeSearch(value, preserveTrailingSeparator)
-        : (() => {
-            const raw = String(value || "").toLocaleLowerCase();
-            const normalized = raw.replaceAll("_", " ").trim();
-            return preserveTrailingSeparator && raw.endsWith("_") && normalized
-                ? `${normalized} `
-                : normalized;
-        })();
-    const normalizedTagword = normalizeDisplaySearch(tagword, true);
     const buildStart = measureDom ? performance.now() : 0;
     let eventRegistrationMs = 0;
     let renderedItems = 0;
@@ -1095,36 +1085,23 @@ function addResultsToList(textArea, results, tagword, resetList, timingSequence 
         // If the tag matches the tagword, we don't need to display the alias
         if(result.type === ResultType.chant) {
             displayText = escapeHTML(result.aliases);
-        } else if (result.aliases && !normalizeDisplaySearch(result.text).includes(normalizedTagword)) { // Alias
-            let splitAliases = result.aliases.split(",");
-            let bestAlias = splitAliases.find(alias => normalizeDisplaySearch(alias).includes(normalizedTagword));
-
-            // search in translations if no alias matches
-            if (!bestAlias) {
-                for (const alias of splitAliases) {
-                    const tr = translations.get(alias);
-                    if (tr && normalizeDisplaySearch(tr).includes(normalizedTagword)) {
-                        bestAlias = alias;
-                        break;
-                    }
-                }
-                if (!bestAlias) {
-                    const tr = translations.get(result.text);
-                    if (tr && normalizeDisplaySearch(tr).includes(normalizedTagword)) {
-                        bestAlias = result.text;
-                    }
-                }
+        } else if (result.type === ResultType.tag || result.type === ResultType.extra) {
+            const visibleReason = result.matchReason?.[0] === "translation" && !TAC_CFG.showTranslations ? null : result.matchReason;
+            const reason = visibleReason ?? globalThis.TACJPCore?.matchReason(result, result.substringOnly ? tagword.replace(/^\*/, "") : tagword, {
+                prefix: TAC_CFG.candidateSortMode === "Prefix",
+                substring: result.substringOnly,
+                aliases: TAC_CFG.alias.searchByAlias,
+                translations: TAC_CFG.showTranslations && TAC_CFG.translation.searchByTranslation,
+            });
+            if (reason) {
+                const [kind, value] = reason;
+                displayText = escapeHTML(value);
+                if (kind === "alias" && TAC_CFG.showTranslations && translations.has(value) && translations.get(value) !== value)
+                    displayText += "[" + escapeHTML(translations.get(value)) + "]";
+                if (!TAC_CFG.alias.onlyShowAlias || kind === "translation") displayText += " ➝ " + escapeHTML(result.text);
+            } else {
+                displayText = escapeHTML(result.text);
             }
-
-            bestAlias = bestAlias || result.text;
-            displayText = escapeHTML(bestAlias);
-
-            // Append translation for alias if it exists and is not what the user typed
-            if (TAC_CFG.showTranslations && translations.has(bestAlias) && translations.get(bestAlias) !== bestAlias && bestAlias !== result.text)
-                displayText += `[${escapeHTML(translations.get(bestAlias))}]`;
-
-            if (!TAC_CFG.alias.onlyShowAlias && result.text !== bestAlias)
-                displayText += " ➝ " + escapeHTML(result.text);
         } else { // No alias
             displayText = escapeHTML(result.text);
         }
@@ -1727,7 +1704,8 @@ async function autocomplete(textArea, prompt, fixedTag = null, generation = null
         const fieldsForTag = row => {
             const values = [row[0]];
             if (TAC_CFG.alias.searchByAlias && row[3]) values.push(...String(row[3]).split(","));
-            if (TAC_CFG.translation.searchByTranslation && translations.has(row[0])) values.push(translations.get(row[0]));
+            const translation = row._translation || row[4] || translations.get(row[0]);
+            if (TAC_CFG.translation.searchByTranslation && translation) values.push(...String(translation).split(/[,;\r\n]+/));
             return values.map(value => normaliseSearch(value)).filter(Boolean);
         };
         const fieldScore = value => {
@@ -1747,10 +1725,10 @@ async function autocomplete(textArea, prompt, fixedTag = null, generation = null
             let best = fieldScore(name);
             const aliases = TAC_CFG.alias.searchByAlias && (row._aliasLower ??= normaliseSearch(row[3]));
             const translationsText = TAC_CFG.translation.searchByTranslation &&
-                (row._translationLower ??= normaliseSearch(row._translation || translations.get(row[0])));
+                (row._translationLower ??= normaliseSearch(row._translation || row[4] || translations.get(row[0])));
             for (const text of [aliases, translationsText]) {
                 if (!text || !text.includes(queryNormalized)) continue;
-                for (const value of text.split(",")) best = Math.min(best, fieldScore(value.trim()));
+                for (const value of text.split(/[,;\r\n]+/)) best = Math.min(best, fieldScore(value.trim()));
             }
             return best === 99 || substringOnly ? best : 2 + best / 10;
         };
@@ -1857,13 +1835,14 @@ async function autocomplete(textArea, prompt, fixedTag = null, generation = null
             result.category = t[1];
             result.count = t[2];
             result.aliases = t[3];
-            result.translation = t._translation || "";
+            result.translation = t._translation || translations.get(result.text) || "";
             result.sourceType = t._sourceType || "tag";
             result.sourceTypes = t._sourceTypes || [result.sourceType];
             result.sourceFiles = t._sourceFiles || [];
             result.insertMode = t._insertMode || "tag";
             result.categoryScheme = t._categoryScheme || "danbooru";
             result.matchScore = item.score;
+            result.substringOnly = substringOnly;
             result.sourcePriority = item.sourcePenalty;
             result.originalOrder = item.originalOrder;
             results.push(result);
@@ -1878,6 +1857,8 @@ async function autocomplete(textArea, prompt, fixedTag = null, generation = null
                 result.category = e[1] || 0; // If no category is given, use 0 as the default
                 result.meta = e[2] || "Custom tag";
                 result.aliases = e[3] || "";
+                result.translation = e[4] || translations.get(result.text) || "";
+                result.substringOnly = substringOnly;
                 extraResults.push(result);
             });
 
@@ -1899,40 +1880,37 @@ async function autocomplete(textArea, prompt, fixedTag = null, generation = null
     // Sort again with frequency / usage count if enabled
     if (TAC_CFG.frequencySort) {
         // Split our results into a list of names and types
-        let tagNames = [];
-        let aliasNames = [];
-        let types = [];
-        // Limit to 2k for performance reasons
+        const names = [], types = [];
         const aliasTypes = [ResultType.tag, ResultType.extra];
-        results.slice(0,2000).forEach(r => {
+        const normalize = globalThis.TACJPCore?.normalizeSearch ?? (value => value);
+        const needle = normalize(tagword.replace(/^\*/, ""), true);
+        for (const r of results.slice(0, 2000)) {
             const name = r.type === ResultType.chant ? r.aliases : r.text;
-            // Add to alias list or tag list depending on if the name includes the tagword
-            // (the same criteria is used in the filter in calculateUsageBias)
-            if (aliasTypes.includes(r.type) && !name.includes(tagword)) {
-                aliasNames.push(name);
-            } else {
-                tagNames.push(name);
-            }
+            if (!TAC_CFG.frequencyIncludeAlias && aliasTypes.includes(r.type) && !normalize(name).includes(needle)) continue;
+            names.push(name);
             types.push(r.type);
-        });
+        }
 
         // Check if it's a negative prompt
         let textAreaId = getTextAreaIdentifier(textArea);
         let isNegative = textAreaId.includes("n");
 
         // Request use counts from the DB
-        const names = TAC_CFG.frequencyIncludeAlias ? tagNames.concat(aliasNames) : tagNames;
         const counts = await getUseCounts(names, types, isNegative) || [];
         if (!isAutocompleteGenerationCurrent(textArea, generation)) return;
 
         // Pre-calculate weights to prevent duplicate work
+        const countsByType = new Map();
+        for (const entry of counts) {
+            if (!countsByType.has(entry.type)) countsByType.set(entry.type, new Map());
+            countsByType.get(entry.type).set(entry.name, entry.count);
+        }
         const resultBiasMap = new Map();
         results.forEach(result => {
             const name = result.type === ResultType.chant ? result.aliases : result.text;
             const type = result.type;
             // Find matching pair from DB results
-            const useStats = counts.find(c => c.name === name && c.type === type);
-            const uses = useStats?.count || 0;
+            const uses = countsByType.get(type)?.get(name) || 0;
             // Calculate & set weight
             const weight = calculateUsageBias(result, result.count, uses)
             resultBiasMap.set(result, weight);

@@ -1,4 +1,5 @@
 const assert = require("assert");
+require("../javascript/tacjp_core.js");
 require("../javascript/tacjp_fast_search_core.js");
 
 global.opts = {
@@ -33,6 +34,9 @@ global.tagsLoaded = false;
 global.extras = [];
 global.loadExtraTags = async () => {
     global.extras = [
+        ["long_かな", 5, "Extra tag"],
+        ["long_カナ", 5, "Extra tag"],
+        ["long_ｶﾅ", 5, "Extra tag"],
         ["long_quality", 5, "Extra tag", "longquality", "追加品質"],
     ];
 };
@@ -159,7 +163,7 @@ require("../javascript/zzzz_tacjp_fast_search.js");
     });
     TACJPFastSearchTiming.finish();
     opts.tacjp_searchDebug = false;
-    assert.strictEqual(results.length, 3);
+    assert.strictEqual(results.length, 5);
     assert.strictEqual(timingLogs.length, 1);
     for (const name of [
         "input",
@@ -209,6 +213,7 @@ require("../javascript/zzzz_tacjp_fast_search.js");
     const highCount = results.find(result => result.text === "long_hair");
     const lowCount = results.find(result => result.text === "long_low_count");
     const extra = results.find(result => result.text === "long_quality");
+    assert.deepEqual(results.filter(r => /かな|カナ|ｶﾅ/.test(r.text)).map(r => r.text).sort(), ["long_かな", "long_カナ"].sort());
     assert.ok(highCount);
     assert.ok(lowCount);
     assert.ok(extra);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4
+
+- Fix name/type pairing in usage ranking and use the composite history index for batched lookups.
+- Speed up short English searches in Count and Prefix modes while preserving exact hit counts.
+- Match hiragana, katakana and half-width kana, show the matching translation or alias, and preserve the spelling of distinct extra tags.
+
 ## 1.2.3
 
 - Keep trailing punctuation and closing quotes when accepting a tag after a period. Replace a partially typed tag through the end of the word and keep its weight syntax.

@@ -103,7 +103,7 @@ def test_compact_index_boundaries_and_reproducibility() -> None:
         }
     )
 
-    assert CACHE_VERSION == 8
+    assert CACHE_VERSION == 9
     assert is_compact_index(first)
     assert len(first["offsets"]) == len(first["keys"]) + 1
     assert first["offsets"][-1] == len(first["values"])
@@ -541,3 +541,28 @@ def test_disk_cache_write_failure_falls_back_to_memory(
     assert store._disk_cache_available is False
     second = store.search(request("long"))
     assert second["cache"] == "memory"
+
+
+def test_short_head_preserves_hits_and_source_priority(tmp_path):
+    data = DataStore(tmp_path)
+    write(data.tag_dir / "tags.csv", "tag,count,aliases,source_type\na,0,,tag\naaa,50,,tag\naab,10,,tag\nsea,100,,tag\nwords,5,a,natural_language\n")
+    store = FastSearchStore(data)
+    base = SearchRequest("a", ["tags.csv"], limit=2, persistent_cache=False)
+    for prompt, first in [("Tag", "a"), ("Natural Language", "words")]:
+        response = store.search(replace(base, prompt_mode=prompt))
+        assert response["results"][0][0] == first
+        assert response["matched_count"] == 5
+    assert store.search(replace(base, search_aliases=False))["matched_count"] == 4
+
+
+def test_match_reason_uses_original_spelling_and_best_enabled_field(tmp_path):
+    data = DataStore(tmp_path)
+    write(data.tag_dir / "tags.csv", 'tag,count,aliases\ntwintails,3,"_,twin_tails"\n')
+    write(data.translation_dir / "ja.csv", 'tag,ja\ntwintails,"金髪ツインテール,ツインテール"\n')
+    store = FastSearchStore(data)
+    base = SearchRequest("ついんてーる", ["tags.csv"], ["ja.csv"], persistent_cache=False)
+    for q in ["ついんてーる", "ツインテール", "ﾂｲﾝﾃｰﾙ"]:
+        row, = store.search(replace(base, query=q))["results"]
+        assert row[0] == "twintails" and row[12] == ["translation", "ツインテール"]
+    assert store.search(replace(base, search_translations=False))["matched_count"] == 0
+    assert store.search(replace(base, query="twin tails"))["results"][0][12] == ["alias", "twin_tails"]

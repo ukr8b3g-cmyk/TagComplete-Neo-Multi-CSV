@@ -173,3 +173,8 @@ console.log("tacjp_core.js tests passed");
     }
     console.log("weight keyboard/wheel handlers passed (steps, throttle, IME, bounds)");
 }
+
+for (const q of ["ついんてーる","ツインテール","ﾂｲﾝﾃｰﾙ"]) {
+    assert.deepEqual(core.matchReason({text:"twintails",translation:"金髪ツインテール, ツインテール"},q,
+        {translations:true,prefix:true}),["translation","ツインテール"]);
+}

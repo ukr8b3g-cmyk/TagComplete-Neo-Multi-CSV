@@ -14,7 +14,7 @@ New tag selections default to tags_merged_dedup.csv only. Choose additional dict
 
 # TagComplete Neo Multi-CSV
 
-**最新リリース: v1.2.3**
+**最新リリース: v1.2.4**
 
 **[English](#english)**
 
@@ -45,8 +45,9 @@ controls are intentionally hidden in the current release.
 
 ### リリースと旧バージョン
 
-- **最新版:** [v1.2.3](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.3)
-- **v1.2.3 ZIPを直接ダウンロード:** [TagComplete-Neo-Multi-CSV v1.2.3.zip](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/archive/refs/tags/v1.2.3.zip)
+- **最新版:** [v1.2.4](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.4)
+- **v1.2.4 ZIPを直接ダウンロード:** [TagComplete-Neo-Multi-CSV v1.2.4.zip](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/archive/refs/tags/v1.2.4.zip)
+- **旧版v1.2.3:** [v1.2.3](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.3)
 - **旧版v1.2.2:** [v1.2.2](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.2)
 - **旧版v1.2.1:** [v1.2.1](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.1)
 - **旧版v1.2.0:** [v1.2.0](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.0)
@@ -56,6 +57,14 @@ controls are intentionally hidden in the current release.
 v1.2.1には以下の①〜⑦と新版辞書を含みます。旧v1.2.0 ZIPは固定されており、これらを含みません。
 
 ### What's New
+
+#### v1.2.4 — 2026-12-02 · 短い英字とひらがなの検索
+
+使用頻度順で別名を除外したときも、通常タグと追加候補に正しい使用履歴を適用します。英字1〜2文字の検索では、投稿件数順と前方一致順の候補取得を高速化しました。
+
+ひらがな・カタカナ・半角カナで同じ読みを検索できます。たとえば `ついんてーる` と入力すると `ツインテール → twintails` が表示され、選択すると `twintails` が入ります。別名で一致した候補にもその別名を表示します。
+
+更新後はForgeを再起動してブラウザーを再読み込みしてください。初回に辞書の索引を再構築します。
 
 #### v1.2.3 — 2026-11-20 · 補完時に句読点と引用符を保持
 
@@ -710,8 +719,9 @@ CSV選択、候補表示、LoRA・Embedding・Wildcard補完、設定保存を�
 
 ### Releases and previous versions
 
-- **Latest:** [v1.2.3](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.3)
-- **Direct v1.2.3 ZIP download:** [TagComplete-Neo-Multi-CSV v1.2.3.zip](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/archive/refs/tags/v1.2.3.zip)
+- **Latest:** [v1.2.4](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.4)
+- **Direct v1.2.4 ZIP download:** [TagComplete-Neo-Multi-CSV v1.2.4.zip](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/archive/refs/tags/v1.2.4.zip)
+- **Previous v1.2.3:** [v1.2.3](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.3)
 - **Previous v1.2.2:** [v1.2.2](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.2)
 - **Previous v1.2.1:** [v1.2.1](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.1)
 - **Previous v1.2.0:** [v1.2.0](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.0)
@@ -721,6 +731,14 @@ CSV選択、候補表示、LoRA・Embedding・Wildcard補完、設定保存を�
 The v1.2.1 archive includes fixes 1–7 and the updated dictionaries. The old v1.2.0 archive remains fixed and does not include them.
 
 ### What's New
+
+#### v1.2.4 — 2026-12-02 · Short English queries and kana search
+
+Usage-based ranking now pairs each candidate with its own history when aliases are excluded. One- and two-letter English queries are faster in Count and Prefix modes.
+
+Hiragana, katakana and half-width kana match the same reading. Typing `ついんてーる` shows `ツインテール → twintails`. Selecting it inserts `twintails`. Alias matches also show the matching spelling.
+
+Restart Forge and reload the browser after updating. The dictionary index rebuilds on first use.
 
 #### v1.2.3 — 2026-11-20 · Preserve punctuation when accepting a suggestion
 

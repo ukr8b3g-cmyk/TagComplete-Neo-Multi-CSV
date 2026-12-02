@@ -76,6 +76,15 @@ class FrequencyContractTests(unittest.TestCase):
             for _ in range(count):
                 self.db.increase_tag_count("long_hair", 1, negative)
 
+    def test_count_batches_preserve_names_types_duplicates_and_missing(self):
+        self.db.increase_tag_count("same", 2, True)
+        names = ["same"] + [f"missing{i}" for i in range(455)] + ["same", "same"]
+        kinds = [1] * (len(names) - 2) + [2, 2]
+        rows = list(self.db.get_tag_counts(names, kinds, negative=True, date_limit=30))
+        self.assertEqual([(r[0], r[1]) for r in rows], list(zip(names, kinds)))
+        self.assertTrue(all(r[2:] == (0, None) for r in rows[:-2]))
+        self.assertEqual([r[2] for r in rows[-2:]], [1, 1])
+
     def test_positive_negative_lists_reach_the_real_js_mapper(self):
         self.seed()
         for negative, count in ((False, 2), (True, 3)):

@@ -73,7 +73,7 @@
         });
     }
 
-    function normalizeSearch(value, preserveTrailingSeparator = false) {
+    function normalizeTagName(value, preserveTrailingSeparator = false) {
         const raw = String(value || "")
             .normalize("NFKC")
             .toLocaleLowerCase();
@@ -83,6 +83,11 @@
             .replace(/\s+/g, " ")
             .trim();
         return hasTrailingSeparator && normalized ? `${normalized} ` : normalized;
+    }
+
+    function normalizeSearch(value, preserveTrailingSeparator = false) {
+        return normalizeTagName(value, preserveTrailingSeparator)
+            .replace(/[ァ-ヶヽヾ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
     }
 
     function matchScore(value, query, substringOnly = false) {
@@ -97,6 +102,26 @@
         const words = candidate.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
         if (words.some(word => word.startsWith(needle))) return 20;
         return 30;
+    }
+
+    function matchReason(result, query, options) {
+        const needle = normalizeSearch(query, true);
+        const name = normalizeSearch(result.text);
+        if (!needle || (options.prefix && !options.substring && name.startsWith(needle))) return null;
+        let best = normalizedMatchScore(name, needle, options.substring);
+        let reason = null;
+        for (const [kind, raw] of [["translation", options.translations && result.translation], ["alias", options.aliases && result.aliases]]) {
+            if (!raw || best === 0) continue;
+            for (const part of raw.split(/[,;\n]/)) {
+                const value = part.trim();
+                const score = normalizedMatchScore(normalizeSearch(value), needle, options.substring);
+                if (score < best) {
+                    best = score;
+                    reason = [kind, value];
+                }
+            }
+        }
+        return reason;
     }
 
     function sourcePenalty(promptMode, sourceType, contextLooksNatural) {
@@ -283,8 +308,10 @@
         globToRegex,
         isUnderscoreProtected,
         normalizeSearch,
+        normalizeTagName,
         matchScore,
         normalizedMatchScore,
+        matchReason,
         sourcePenalty,
         separatorForInsertMode,
         phraseReplacementRange,

@@ -127,31 +127,25 @@ class TagFrequencyDb:
     def get_tag_counts(self, tags: list[str], ttypes: list[str], negative=False, date_limit=None):
         count_str = "count_neg" if negative else "count_pos"
         with transaction() as cursor:
-            for tag, ttype in zip(tags, ttypes):
+            pairs = list(zip(tags, ttypes))
+            # Two bind parameters per pair, with room for the date filter
+            # on SQLite builds that allow only 999 variables per statement.
+            for offset in range(0, len(pairs), 450):
+                chunk = pairs[offset:offset + 450]
+                values = ",".join("(?,?)" for _ in chunk)
+                params = [value for pair in chunk for value in pair]
+                sql = f"""
+                      WITH requested(name, type) AS (VALUES {values})
+                      SELECT f.name, f.type, f.{count_str}, f.last_used
+                      FROM requested AS r
+                      JOIN tag_frequency AS f ON f.name = r.name AND f.type = r.type
+                """
                 if date_limit is not None:
-                    cursor.execute(
-                        f"""
-                    SELECT {count_str}, last_used
-                    FROM tag_frequency
-                    WHERE name = ? AND type = ?
-                    AND last_used > datetime('now', '-' || ? || ' days')
-                    """,
-                        (tag, ttype, date_limit),
-                    )
-                else:
-                    cursor.execute(
-                        f"""
-                    SELECT {count_str}, last_used
-                    FROM tag_frequency
-                    WHERE name = ? AND type = ?
-                    """,
-                        (tag, ttype),
-                    )
-                tag_count = cursor.fetchone()
-                if tag_count:
-                    yield (tag, ttype, tag_count[0], tag_count[1]) 
-                else:
-                    yield (tag, ttype, 0, None)
+                    sql += " WHERE f.last_used > datetime('now', '-' || ? || ' days')"
+                    params.append(date_limit)
+                found = {(name, kind): (count, used) for name, kind, count, used in cursor.execute(sql, params)}
+                for name, kind in chunk:
+                    yield (name, kind, *found.get((name, kind), (0, None)))
 
     def increase_tag_count(self, tag, ttype, negative=False):
         pos_count = self.get_tag_count(tag, ttype, False)[0]

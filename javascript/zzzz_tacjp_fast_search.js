@@ -408,14 +408,15 @@
             if (!Array.isArray(extras) || extras.length === 0) return output;
             if (!TAC_CFG?.extra?.extraFile || TAC_CFG.extra.extraFile === "None") return output;
 
-            const existing = new Set(output.map(result => normalizeSearch(result.text)));
+            const nameKey = globalThis.TACJPCore?.normalizeTagName ?? normalizeSearch;
+            const existing = new Set(output.map(result => nameKey(result.text)));
             const group = TAC_CFG.extra.addMode === "Insert before" ? "0" : "2";
             for (const row of extras) {
                 const text = String(row?.[0] || "").trim();
-                if (!text || existing.has(normalizeSearch(text))) continue;
+                if (!text || existing.has(nameKey(text))) continue;
                 const fields = [text];
                 if (body.search_aliases && row?.[3]) fields.push(...String(row[3]).split(","));
-                if (body.search_translations && row?.[4]) fields.push(String(row[4]));
+                if (body.search_translations && row?.[4]) fields.push(...String(row[4]).split(/[,;\n]/));
                 const score = Math.min(...fields.map(value => matchScore(value, body.query, body.substring_only)));
                 if (!Number.isFinite(score) || score >= 99) continue;
 
@@ -430,10 +431,11 @@
                 result.insertMode = "tag";
                 result.categoryScheme = "custom";
                 result.matchScore = score;
+                result.substringOnly = body.substring_only;
                 result.sortKey = stableSortKey(group, score, 0, text);
                 if (result.translation) translations.set(text, result.translation);
                 output.push(result);
-                existing.add(normalizeSearch(text));
+                existing.add(nameKey(text));
             }
             return output;
         }
@@ -508,6 +510,8 @@
                         result.sourceFiles = Array.isArray(row[8]) ? row[8] : [];
                         result.sourceTypes = [result.sourceType];
                         result.matchScore = Number(row[9]) || 0;
+                        result.matchReason = row[12];
+                        result.substringOnly = body.substring_only;
                         result.sourcePriority = Number(row[10]) || 0;
                         result.originalOrder = Number.isInteger(Number(row[11]))
                             ? Number(row[11])
