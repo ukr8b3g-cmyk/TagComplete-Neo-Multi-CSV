@@ -14,7 +14,7 @@ New tag selections default to tags_merged_dedup.csv only. Choose additional dict
 
 # TagComplete Neo Multi-CSV
 
-**main ブランチ: v1.2.5 / 最新タグ付きリリース: v1.2.4**
+**Version: v1.2.5**
 
 **[English](#english)**
 
@@ -45,8 +45,9 @@ controls are intentionally hidden in the current release.
 
 ### リリースと旧バージョン
 
-- **最新版:** [v1.2.4](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.4)
-- **v1.2.4 ZIPを直接ダウンロード:** [TagComplete-Neo-Multi-CSV v1.2.4.zip](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/archive/refs/tags/v1.2.4.zip)
+- **最新版:** [v1.2.5](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.5)
+- **v1.2.5 ZIPを直接ダウンロード:** [TagComplete-Neo-Multi-CSV v1.2.5.zip](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/archive/refs/tags/v1.2.5.zip)
+- **旧版v1.2.4:** [v1.2.4](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.4)
 - **旧版v1.2.3:** [v1.2.3](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.3)
 - **旧版v1.2.2:** [v1.2.2](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.2)
 - **旧版v1.2.1:** [v1.2.1](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.1)
@@ -58,7 +59,7 @@ v1.2.1には以下の①〜⑦と新版辞書を含みます。旧v1.2.0 ZIPは�
 
 ### What's New
 
-#### v1.2.5 — 安定性・互換性改善（main）
+#### v1.2.5 — 2026-12-28 · 安定性・互換性改善
 
 - リモートCSVの全体検証、プリセットの安全な保存・置換、履歴の同時更新と特殊文字リセット、キャッシュクリアの競合を修正しました。
 - Gradioの遅延マウントとGradio 3のドロップダウン互換修正を統合しました。
@@ -725,8 +726,9 @@ CSV選択、候補表示、LoRA・Embedding・Wildcard補完、設定保存を�
 
 ### Releases and previous versions
 
-- **Latest:** [v1.2.4](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.4)
-- **Direct v1.2.4 ZIP download:** [TagComplete-Neo-Multi-CSV v1.2.4.zip](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/archive/refs/tags/v1.2.4.zip)
+- **Latest:** [v1.2.5](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.5)
+- **Direct v1.2.5 ZIP download:** [TagComplete-Neo-Multi-CSV v1.2.5.zip](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/archive/refs/tags/v1.2.5.zip)
+- **Previous v1.2.4:** [v1.2.4](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.4)
 - **Previous v1.2.3:** [v1.2.3](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.3)
 - **Previous v1.2.2:** [v1.2.2](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.2)
 - **Previous v1.2.1:** [v1.2.1](https://github.com/ukr8b3g-cmyk/TagComplete-Neo-Multi-CSV/releases/tag/v1.2.1)
@@ -738,7 +740,7 @@ The v1.2.1 archive includes fixes 1–7 and the updated dictionaries. The old v1
 
 ### What's New
 
-#### v1.2.5 — Stability and compatibility (main)
+#### v1.2.5 — 2026-12-28 · Stability and compatibility
 
 - Validate complete remote CSVs; protect preset replacement and settings saves, concurrent history updates, special-character resets, and cache clearing during an index build.
 - Preserve autocomplete on lazy UI remounts and migrate Gradio 3 dropdown values.
