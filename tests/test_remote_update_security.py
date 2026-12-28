@@ -284,3 +284,21 @@ def test_sample_validation_keeps_rejecting_invalid_payloads(
     path.write_bytes(payload)
     with pytest.raises(ValueError, match=error):
         RemoteUpdater._validate_download(path)
+
+@pytest.mark.parametrize("payload", [
+    b'{"error":"unavailable","message":"retry"}',
+    b"Service temporarily unavailable",
+    b"tag,category,count\nvalid,0,1\n" + b"x" * 65536 + b"\xff",
+], ids=["json", "text", "late-utf8"])
+def test_invalid_response_never_replaces_existing_dictionary(tmp_path, payload):
+    store = DataStore(tmp_path / "tags")
+    target = store.tag_dir / "remote.csv"
+    target.write_bytes(VALID_CSV)
+    updater = RemoteUpdater(store)
+    updater.save_meta({"etag": '"previous"', "url": PUBLIC_URL, "target": target.name})
+    old_meta = updater.meta_path.read_bytes()
+    result = updater.update(ValidSession(payload), PUBLIC_URL, target.name)
+    assert result["updated"] is False
+    assert target.read_bytes() == VALID_CSV
+    assert updater.meta_path.read_bytes() == old_meta
+    assert not target.with_suffix(".csv.download").exists()

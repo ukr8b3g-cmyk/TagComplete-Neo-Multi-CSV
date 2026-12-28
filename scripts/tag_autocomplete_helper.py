@@ -4,6 +4,8 @@
 import glob
 import importlib
 import json
+import os
+import tempfile
 import sqlite3
 import sys
 import urllib.parse
@@ -769,6 +771,18 @@ def update_remote_from_settings(*args, **kwargs):
 
 
 # Register autocomplete options
+def _settings_choices(option, choices):
+    if gr.__version__.split(".")[0] != "3":
+        return choices
+    # Gradio 3 filters choices as strings. Recover values saved from tuple labels.
+    saved = shared.opts.data.get(option)
+    for label, value in choices:
+        if saved == f"{label},{value}":
+            shared.opts.data[option] = value
+            break
+    return [value for _, value in choices]
+
+
 def on_ui_settings():
     TAC_SECTION = ("tac", "Tag Autocomplete / Multi-CSV")
     _migrate_legacy_danbooru_selection()
@@ -798,21 +812,21 @@ def on_ui_settings():
         ).info("Optional files under tags/translation_files. Leave empty when translations are not needed."),
         "tacjp_promptMode": shared.OptionInfo(
             "Tag", "Prompt mode", gr.Dropdown,
-            lambda: {"choices": [
+            lambda choices=_settings_choices("tacjp_promptMode", [
                 ("Tag priority", "Tag"),
                 ("Auto (Hybrid)", "Hybrid"),
                 ("Natural language priority", "Natural Language"),
                 ("Equal priority", "Custom"),
-            ]},
+            ]): {"choices": choices},
         ),
         "tacjp_candidateSortMode": shared.OptionInfo(
             "Prefix", "Candidate sort mode", gr.Dropdown,
-            lambda: {"choices": [
+            lambda choices=_settings_choices("tacjp_candidateSortMode", [
                 ("Tag name prefix first", "Prefix"),
                 ("TagComplete Neo compatible (CSV order)", "Legacy"),
                 ("Relevance first", "Relevance"),
                 ("Count first", "Count"),
-            ]},
+            ]): {"choices": choices},
         ).info("Controls tag candidate order. Count first applies only to normal tag CSV entries. Prompt mode still controls tag versus natural-language priority."),
         "tacjp_uiLanguage": shared.OptionInfo(
             "Auto", "Multi-CSV UI language", gr.Dropdown,
@@ -896,11 +910,11 @@ def on_ui_settings():
             "Off",
             "Add '@' to artist tags",
             gr.Dropdown,
-            lambda: {"choices": [
+            lambda choices=_settings_choices("tac_animaArtistPrefix", [
                 ("Off — never add '@'", "Off"),
                 ("On — always add '@'", "On"),
                 ("Auto — only for detected ANIMA models", "Auto"),
-            ]},
+            ]): {"choices": choices},
         ),
         "tac_wildcardCompletionMode": shared.OptionInfo("To next folder level", "How to complete nested wildcard paths", gr.Dropdown, lambda: {"choices": ["To next folder level", "To first difference", "Always fully"]}),
 
@@ -1095,27 +1109,45 @@ def _runtime_safe_preset_settings(settings):
     return validated
 
 
-def _apply_preset_settings(settings):
+def _apply_preset_settings(settings, active_preset=""):
     applied = {}
-    for key, option in PRESET_OPTION_MAP.items():
-        if key not in settings:
-            continue
-        value = settings[key]
-        try:
-            if option in shared.opts.data_labels:
-                try:
-                    shared.opts.set(option, value, run_callbacks=False)
-                except TypeError:
-                    shared.opts.set(option, value)
-            else:
-                setattr(shared.opts, option, value)
-            applied[option] = value
-        except Exception as exc:
-            print(f"[TagComplete Neo Multi-CSV] Could not set {option}: {exc}")
+    options = shared.opts
+    missing = object()
+    keys = [option for key, option in PRESET_OPTION_MAP.items() if key in settings]
+    keys.append("tacjp_activePreset")
+    previous = {key: options.data.get(key, missing) for key in keys}
+    temp_name = None
     try:
-        shared.opts.save(shared.config_filename)
-    except Exception as exc:
-        print(f"[TagComplete Neo Multi-CSV] Could not save applied preset: {exc}")
+        for key, option in PRESET_OPTION_MAP.items():
+            if key not in settings:
+                continue
+            value = settings[key]
+            if option in options.data_labels:
+                try:
+                    options.set(option, value, run_callbacks=False)
+                except TypeError:
+                    options.set(option, value)
+            else:
+                setattr(options, option, value)
+            if getattr(options, option, missing) != value:
+                raise RuntimeError(f"Could not set {option}")
+            applied[option] = value
+        options.data["tacjp_activePreset"] = active_preset
+        config_path = Path(shared.config_filename)
+        fd, temp_name = tempfile.mkstemp(prefix="tac-options-", suffix=".json", dir=config_path.parent)
+        os.close(fd)
+        options.save(temp_name)
+        os.replace(temp_name, config_path)
+    except Exception:
+        for key, value in previous.items():
+            if value is missing:
+                options.data.pop(key, None)
+            else:
+                options.data[key] = value
+        raise
+    finally:
+        if temp_name is not None:
+            Path(temp_name).unlink(missing_ok=True)
     JP_DATA.clear_cache()
     return applied
 
@@ -1208,23 +1240,21 @@ def api_tac(_: gr.Blocks, app: FastAPI):
         if settings is None:
             return JSONResponse({"error": f"Preset not found: {body.name}"}, status_code=404)
         runtime_settings = _runtime_safe_preset_settings(settings)
-        applied = _apply_preset_settings(runtime_settings)
         try:
-            shared.opts.data["tacjp_activePreset"] = body.name
-            shared.opts.save(shared.config_filename)
-        except Exception:
-            pass
+            applied = _apply_preset_settings(runtime_settings, body.name)
+        except Exception as exc:
+            print(f"[TagComplete Neo Multi-CSV] Could not apply preset: {exc}")
+            return JSONResponse({"error": "Could not save preset settings"}, status_code=500)
         return JSONResponse({"name": body.name, "settings": runtime_settings, "applied": applied})
 
     @app.post("/tacjp/v1/options/apply")
     async def tacjp_apply_options(body: JpOptionsApplyRequest):
         validated = _runtime_safe_preset_settings(body.settings)
-        applied = _apply_preset_settings(validated)
         try:
-            shared.opts.data["tacjp_activePreset"] = body.active_preset
-            shared.opts.save(shared.config_filename)
-        except Exception:
-            pass
+            applied = _apply_preset_settings(validated, body.active_preset)
+        except Exception as exc:
+            print(f"[TagComplete Neo Multi-CSV] Could not apply settings: {exc}")
+            return JSONResponse({"error": "Could not save settings"}, status_code=500)
         return JSONResponse({"settings": validated, "applied": applied, "active": body.active_preset})
 
     @app.get("/tacjp/v1/current-settings")
@@ -1542,14 +1572,15 @@ def api_tac(_: gr.Blocks, app: FastAPI):
                     return JSONResponse({"result": ret})
                 else:
                     func()
+                    return JSONResponse({"ok": True})
             except sqlite3.Error as e:
-                return JSONResponse({"error": e.__cause__}, status_code=500)
+                return JSONResponse({"error": str(e)}, status_code=500)
         else:
             return JSONResponse({"error": "Database not initialized"}, status_code=500)
 
     @app.post("/tacapi/v1/increase-use-count")
     async def increase_use_count(tagname: str, ttype: int, neg: bool):
-        db_request(lambda: db.increase_tag_count(tagname, ttype, neg))
+        return db_request(lambda: db.increase_tag_count(tagname, ttype, neg))
 
     @app.get("/tacapi/v1/get-use-count")
     async def get_use_count(tagname: str, ttype: int, neg: bool):
@@ -1584,7 +1615,7 @@ def api_tac(_: gr.Blocks, app: FastAPI):
 
     @app.put("/tacapi/v1/reset-use-count")
     async def reset_use_count(tagname: str, ttype: int, pos: bool, neg: bool):
-        db_request(lambda: db.reset_tag_count(tagname, ttype, pos, neg))
+        return db_request(lambda: db.reset_tag_count(tagname, ttype, pos, neg))
 
     @app.get("/tacapi/v1/get-all-use-counts")
     async def get_all_tag_counts():

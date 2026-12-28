@@ -1265,8 +1265,11 @@ function addResultsToList(textArea, results, tagword, resetList, timingSequence 
         li.addEventListener("click", (e) => {
             if (!isAutocompleteGenerationCurrent(textArea, generation)) return;
             if (e.ctrlKey || e.metaKey) {
-                resetUseCount(result.text, result.type, !isNegative, isNegative);
-                flexDiv.querySelector(".acMetaText")?.classList.remove("biased");
+                resetUseCount(result.text, result.type, !isNegative, isNegative)
+                    .then(ok => {
+                        if (ok) flexDiv.querySelector(".acMetaText")?.classList.remove("biased");
+                    })
+                    .catch(error => console.error("Could not reset tag usage", error));
             } else {
                 insertTextAtCursor(textArea, result, tagword);
             }
@@ -2395,17 +2398,7 @@ function addAutocompleteToArea(area) {
     }
 }
 
-// One-time setup, triggered from onUiUpdate
-async function setup() {
-    // Load external files needed by completion extensions (parallel for speed)
-    await processQueueParallel(QUEUE_FILE_LOAD, null);
-
-    // Find all textareas
-    let textAreas = getTextAreas();
-
-    // Add mutation observer to accordions inside a base that has onDemand set to true
-    addOnDemandObservers(addAutocompleteToArea);
-
+function bindTacApplySettingsButtons() {
     // Add event listener to apply settings button so we can mirror the changes to our internal config
     // Forge Neo and classic Forge use different settings button IDs.
     const applySettingsButtons = new Set([
@@ -2421,6 +2414,31 @@ async function setup() {
             setTimeout(async () => { await syncOptions(); }, 500);
         });
     });
+}
+
+function bindTacMountedUi() {
+    if (!TAC_CFG || tacLoading) return;
+    getTextAreas().forEach(addAutocompleteToArea);
+    bindTacApplySettingsButtons();
+}
+
+const tacLazyUi = typeof onElementMounted === "function" && typeof onAfterUiUpdate === "function";
+if (tacLazyUi) {
+    onAfterUiUpdate(bindTacMountedUi);
+}
+
+// One-time setup, triggered from onUiUpdate
+async function setup() {
+    // Load external files needed by completion extensions (parallel for speed)
+    await processQueueParallel(QUEUE_FILE_LOAD, null);
+
+    // Find all textareas
+    let textAreas = getTextAreas();
+
+    // Add mutation observer to accordions inside a base that has onDemand set to true
+    addOnDemandObservers(addAutocompleteToArea);
+
+    bindTacApplySettingsButtons();
     // Add change listener to our quicksettings to change our internal config without the apply button for them
     let quicksettings = gradioApp().querySelector('#quicksettings');
     let commonQueryPart = "[id^=setting_tac] > label";
@@ -2584,7 +2602,8 @@ onUiUpdate(async () => {
     // If TAC was already initialized but the DOM was cleared (e.g. after a Forge Neo server
     // restart where the browser reconnects without a full page reload), reset state so we
     // can re-initialize cleanly. Fixes: no init on 2nd WebUI launch (#328).
-    if (TAC_CFG && !gradioApp().querySelector('.autocompleteParent')) {
+    // Gradio 6 can remove every prompt when switching tabs. Keep the loaded dictionaries.
+    if (!tacLazyUi && TAC_CFG && !gradioApp().querySelector('.autocompleteParent')) {
         TAC_CFG = null;
         allTags = [];
         tagsLoaded = false;

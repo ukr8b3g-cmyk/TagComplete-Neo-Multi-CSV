@@ -13,11 +13,12 @@ Only `tag` is required. Headerless TagComplete-compatible rows such as
 
 Bundled files:
 
-- `danbooru_2025.csv` (selected by default)
-- `natural_language_tags.csv` (selected by default)
+- `tags_merged_dedup.csv` (selected by default; merged Danbooru-based tag dictionary)
+- `natural_language_tags.csv`
 - `e621.csv`
 - `anima_artists.csv`
 - `anima_characters.csv`
+- `moss_image_natural_language.csv`
 
-The e621 and Anima files are bundled but not selected by default.
-`danbooru_2025.csv` and `e621.csv` are sourced from sd-webui-tagcomplete-neo.
+Other bundled dictionaries are optional and not selected by default.
+The earlier `danbooru_2025.csv` and the bundled `e621.csv` originated in sd-webui-tagcomplete-neo. The merged tag dictionary contains additional data; see the repository's THIRD_PARTY_NOTICES.md.

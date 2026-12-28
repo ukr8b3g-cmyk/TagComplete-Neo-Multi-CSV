@@ -9,6 +9,7 @@ import pickle
 import tempfile
 import threading
 from collections import OrderedDict
+from concurrent.futures import Future
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -42,9 +43,10 @@ class FastSearchFilesMixin:
             self._disk_cache_available = False
         self._memory: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._file_memory: OrderedDict[str, Any] = OrderedDict()
-        self._building: dict[str, threading.Event] = {}
-        self._build_errors: dict[str, BaseException] = {}
+        self._building: dict[tuple[str, int], Future] = {}
+        self._cache_generation = 0
         self._lock = threading.RLock()
+        self._disk_lock = threading.RLock()
         self.build_count = 0
 
     def _resolve_files(
@@ -198,8 +200,12 @@ class FastSearchFilesMixin:
         key: str,
         value: Any,
         max_entries: int = 24,
+        *,
+        generation: int | None = None,
     ) -> None:
         with self._lock:
+            if generation is not None and generation != self._cache_generation:
+                return
             self._file_memory[key] = value
             self._file_memory.move_to_end(key)
             while len(self._file_memory) > max_entries:
@@ -210,24 +216,29 @@ class FastSearchFilesMixin:
         name: str,
         path: Path,
         persistent: bool,
+        generation: int | None = None,
     ) -> list[tuple[Any, ...]]:
         key = self._file_signature("tag", name, path)
         with self._lock:
-            cached = self._file_memory.get(key)
+            if generation is None:
+                generation = self._cache_generation
+            current = generation == self._cache_generation
+            cached = self._file_memory.get(key) if current else None
             if cached is not None:
                 self._file_memory.move_to_end(key)
                 return cached
         persistent = bool(persistent and self._disk_cache_available)
         cache_path = self.file_cache_dir / f"tag-{key}.pkl"
         if persistent:
-            payload = self._read_pickle(cache_path)
+            with self._disk_lock:
+                payload = self._read_pickle(cache_path) if generation == self._cache_generation else None
             if (
                 isinstance(payload, dict)
                 and payload.get("version") == FILE_CACHE_VERSION
             ):
                 rows = payload.get("rows")
                 if isinstance(rows, list):
-                    self._remember_file(key, rows)
+                    self._remember_file(key, rows, generation=generation)
                     return rows
 
         rows: list[tuple[Any, ...]] = []
@@ -240,11 +251,13 @@ class FastSearchFilesMixin:
             tag, category, count, aliases, translations, source_type, insert_mode, scheme = values
             rows.append((tag, category, count, tuple(aliases), tuple(translations), source_type, insert_mode, scheme))
         if persistent:
-            self._try_write_pickle(
-                cache_path,
-                {"version": FILE_CACHE_VERSION, "rows": rows},
-            )
-        self._remember_file(key, rows)
+            with self._disk_lock:
+                if generation == self._cache_generation:
+                    self._try_write_pickle(
+                        cache_path,
+                        {"version": FILE_CACHE_VERSION, "rows": rows},
+                    )
+        self._remember_file(key, rows, generation=generation)
         return rows
 
     def _load_parsed_translation_file(
@@ -252,24 +265,29 @@ class FastSearchFilesMixin:
         name: str,
         path: Path,
         persistent: bool,
+        generation: int | None = None,
     ) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
         key = self._file_signature("translation", name, path)
         with self._lock:
-            cached = self._file_memory.get(key)
+            if generation is None:
+                generation = self._cache_generation
+            current = generation == self._cache_generation
+            cached = self._file_memory.get(key) if current else None
             if cached is not None:
                 self._file_memory.move_to_end(key)
                 return cached
         persistent = bool(persistent and self._disk_cache_available)
         cache_path = self.file_cache_dir / f"translation-{key}.pkl"
         if persistent:
-            payload = self._read_pickle(cache_path)
+            with self._disk_lock:
+                payload = self._read_pickle(cache_path) if generation == self._cache_generation else None
             if (
                 isinstance(payload, dict)
                 and payload.get("version") == FILE_CACHE_VERSION
             ):
                 rows = payload.get("rows")
                 if isinstance(rows, dict):
-                    self._remember_file(key, rows)
+                    self._remember_file(key, rows, generation=generation)
                     return rows
 
         mutable: dict[
@@ -297,9 +315,11 @@ class FastSearchFilesMixin:
             for key_, (translations, aliases) in mutable.items()
         }
         if persistent:
-            self._try_write_pickle(
-                cache_path,
-                {"version": FILE_CACHE_VERSION, "rows": rows},
-            )
-        self._remember_file(key, rows)
+            with self._disk_lock:
+                if generation == self._cache_generation:
+                    self._try_write_pickle(
+                        cache_path,
+                        {"version": FILE_CACHE_VERSION, "rows": rows},
+                    )
+        self._remember_file(key, rows, generation=generation)
         return rows

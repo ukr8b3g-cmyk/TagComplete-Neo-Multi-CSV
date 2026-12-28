@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import re
-import threading
+from concurrent.futures import Future
 import time
 from array import array
 from collections import Counter
@@ -69,6 +69,7 @@ class FastSearchIndexMixin:
         tag_items: Sequence[tuple[str, Path]],
         translation_items: Sequence[tuple[str, Path]],
         persistent: bool,
+        generation: int,
     ) -> dict[str, Any]:
         started = time.perf_counter()
         source_names = tuple(
@@ -84,6 +85,7 @@ class FastSearchIndexMixin:
                 name,
                 path,
                 persistent,
+                generation,
             ):
                 (
                     tag,
@@ -131,6 +133,7 @@ class FastSearchIndexMixin:
                 name,
                 path,
                 persistent,
+                generation,
             )
             for key, (translations, aliases) in values.items():
                 record = merged.get(key)
@@ -369,110 +372,67 @@ class FastSearchIndexMixin:
             if cached is not None:
                 self._memory.move_to_end(signature)
                 return cached, "memory", {"restore_ms": 0.0}
-            event = self._building.get(signature)
-            if event is None:
-                event = threading.Event()
-                self._building[signature] = event
-                builder = True
-            else:
-                builder = False
+            generation = self._cache_generation
+            flight_key = (signature, generation)
+            flight = self._building.get(flight_key)
+            builder = flight is None
+            if builder:
+                flight = Future()
+                self._building[flight_key] = flight
 
         if not builder:
-            if not event.wait(timeout=300):
-                raise TimeoutError(
-                    "Timed out waiting for the Multi-CSV search index"
-                )
-            with self._lock:
-                error = self._build_errors.pop(signature, None)
-                cached = self._memory.get(signature)
-                if cached is not None:
-                    self._memory.move_to_end(signature)
-                    return cached, "memory-wait", {"restore_ms": 0.0}
-            if error is not None:
-                raise RuntimeError(
-                    f"Search index build failed: {error}"
-                ) from error
-            # The builder may have used a smaller LRU and evicted immediately.
-            return self._load_or_build(
-                tag_items,
-                translation_items,
-                persistent=persistent,
-                memory_entries=memory_entries,
-                disk_entries=disk_entries,
-            )
+            index, _, _ = flight.result(timeout=300)
+            return index, "memory-wait", {"restore_ms": 0.0}
 
         try:
             cache_path = self.index_cache_dir / f"{signature}.pkl"
             if persistent:
                 restore_started = time.perf_counter()
-                payload = self._read_pickle(cache_path)
-                if (
-                    isinstance(payload, dict)
-                    and payload.get("version") == CACHE_VERSION
-                    and payload.get("signature") == signature
-                    and payload.get("manifest") == manifest
-                    and is_compact_index(
-                        payload.get("prefix_index")
-                    )
-                    and is_compact_index(
-                        payload.get("unicode_gram_index")
-                    )
-                    and is_compact_index(
-                        payload.get("ascii_trigram_index")
-                    )
-                    and is_compact_index(payload.get("short_prefix_order"))
-                    and isinstance(payload.get("short_hit_counts"), dict)
-                    and isinstance(payload.get("count_order"), array)
-                    and isinstance(payload.get("non_count_ids"), array)
-                ):
-                    self._remember_index(
-                        signature,
-                        payload,
-                        memory_entries,
-                    )
-                    with self._lock:
-                        self._build_errors.pop(signature, None)
-                    restore_ms = round(
-                        (time.perf_counter() - restore_started) * 1000,
-                        2,
-                    )
-                    try:
-                        os.utime(cache_path, None)
-                    except OSError:
-                        pass
-                    return (
-                        payload,
-                        "disk",
-                        {"restore_ms": restore_ms},
-                    )
+                with self._disk_lock:
+                    payload = self._read_pickle(cache_path) if generation == self._cache_generation else None
+                    if (
+                        isinstance(payload, dict)
+                        and payload.get("version") == CACHE_VERSION
+                        and payload.get("signature") == signature
+                        and payload.get("manifest") == manifest
+                        and is_compact_index(payload.get("prefix_index"))
+                        and is_compact_index(payload.get("unicode_gram_index"))
+                        and is_compact_index(payload.get("ascii_trigram_index"))
+                        and is_compact_index(payload.get("short_prefix_order"))
+                        and isinstance(payload.get("short_hit_counts"), dict)
+                        and isinstance(payload.get("count_order"), array)
+                        and isinstance(payload.get("non_count_ids"), array)
+                    ):
+                        with self._lock:
+                            if generation == self._cache_generation:
+                                self._remember_index(signature, payload, memory_entries)
+                        try:
+                            os.utime(cache_path, None)
+                        except OSError:
+                            pass
+                        restore_ms = round((time.perf_counter() - restore_started) * 1000, 2)
+                        result = (payload, "disk", {"restore_ms": restore_ms})
+                        flight.set_result(result)
+                        return result
 
             index = self._compile(
-                signature,
-                manifest,
-                tag_items,
-                translation_items,
-                persistent,
+                signature, manifest, tag_items, translation_items, persistent, generation,
             )
             if persistent:
-                self._try_write_pickle(cache_path, index)
-                self._prune_disk(disk_entries)
-                self._prune_file_disk(
-                    max(32, int(disk_entries or 1) * 8)
-                )
-            self._remember_index(
-                signature,
-                index,
-                memory_entries,
-            )
+                with self._disk_lock:
+                    if generation == self._cache_generation:
+                        self._try_write_pickle(cache_path, index)
+                        self._prune_disk(disk_entries)
+                        self._prune_file_disk(max(32, int(disk_entries or 1) * 8))
             with self._lock:
-                self._build_errors.pop(signature, None)
-            return index, "build", {"restore_ms": 0.0}
+                if generation == self._cache_generation:
+                    self._remember_index(signature, index, memory_entries)
+            result = (index, "build", {"restore_ms": 0.0})
+            flight.set_result(result)
+            return result
         except BaseException as exc:
-            with self._lock:
-                self._build_errors[signature] = exc
+            flight.set_exception(exc)
             raise
         finally:
             with self._lock:
-                signal = self._building.pop(signature, None)
-                if signal is not None:
-                    signal.set()
+                self._building.pop(flight_key, None)

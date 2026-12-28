@@ -10,8 +10,10 @@ This project is a fork derived from:
 The upstream source code is distributed under the MIT License. The original
 copyright and license notice are retained in `LICENSE`.
 
-The bundled `tags/tag_files/danbooru_2025.csv` and
-`tags/tag_files/e621.csv` files are copied from the TagComplete Neo repository.
+The earlier `tags/tag_files/danbooru_2025.csv` and the bundled
+`tags/tag_files/e621.csv` originate from the TagComplete Neo repository.
+The current `tags/tag_files/tags_merged_dedup.csv` is a merged/deduplicated
+dictionary; the upstream notice remains applicable to its inherited data.
 Their database contents can be subject to the terms of the respective source
 services in addition to the software license.
 

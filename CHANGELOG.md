@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.5
+
+- Validate complete remote CSVs before replacing dictionaries, including malformed responses and late UTF-8 errors.
+- Reject invalid preset replacement imports and save applied settings transactionally, preserving existing data on failure.
+- Make usage increments atomic and protect history resets of names with URL-special characters.
+- Keep cleared search caches empty when an earlier index build finishes; share build results and errors with concurrent waiters.
+- Preserve autocomplete bindings across lazy Gradio UI remounts and maintain Gradio 3 dropdown value compatibility.
+
 ## 1.2.4
 
 - Fix name/type pairing in usage ranking and use the composite history index for batched lookups.

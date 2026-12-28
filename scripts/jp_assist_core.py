@@ -4,7 +4,6 @@ The module intentionally avoids WebUI imports so the merge and preset logic can 
 unit-tested outside Forge. WebUI integration lives in tag_autocomplete_helper.py.
 """
 
-import codecs
 import csv
 import fnmatch
 import ipaddress
@@ -799,16 +798,27 @@ class PresetStore:
         return {"version": self.VERSION, "users": data["users"]}
 
     def import_data(self, payload: Mapping[str, Any], *, replace: bool = False) -> dict[str, Any]:
-        users = payload.get("users") or payload.get("user_presets") or {}
+        if "users" in payload:
+            users = payload["users"]
+        elif "user_presets" in payload:
+            users = payload["user_presets"]
+        else:
+            raise ValueError("Preset import must contain a users object")
+        if not isinstance(users, Mapping):
+            raise ValueError("Preset users must be an object")
+        validated = {}
+        for name, settings in users.items():
+            try:
+                if not isinstance(name, str) or not isinstance(settings, Mapping):
+                    raise ValueError("Invalid preset entry")
+                clean_name = self._validate_name(name)
+                validated[clean_name] = self.validate_settings(settings)
+            except ValueError:
+                if replace:
+                    raise
         with self._lock:
             stored = {"version": self.VERSION, "builtin_overrides": {}, "user_presets": {}} if replace else self._read()
-            for name, settings in users.items():
-                if isinstance(name, str) and isinstance(settings, Mapping):
-                    try:
-                        clean_name = self._validate_name(name)
-                    except ValueError:
-                        continue
-                    stored.setdefault("user_presets", {})[clean_name] = self.validate_settings(settings)
+            stored.setdefault("user_presets", {}).update(validated)
             self._write(stored)
         return self.list()
 
@@ -947,26 +957,45 @@ class RemoteUpdater:
     def _validate_download(path: Path) -> None:
         if path.stat().st_size == 0:
             raise ValueError("Downloaded file is empty")
-        with path.open("rb") as handle:
-            sample = handle.read(65536)
-            if b"\0" in sample:
-                raise ValueError("Downloaded file is not a text CSV")
-            try:
-                decoder = codecs.getincrementaldecoder("utf-8-sig")()
-                text = decoder.decode(sample)
-                # Complete only a character split by the byte sample boundary.
-                while decoder.getstate()[0]:
-                    extra = handle.read(1)
-                    if not extra:
-                        raise ValueError("Downloaded CSV is not UTF-8")
-                    text += decoder.decode(extra)
-            except UnicodeDecodeError as exc:
-                raise ValueError("Downloaded CSV is not UTF-8") from exc
-        prefix = text.lstrip().lower()
-        if prefix.startswith(("<!doctype html", "<html", "<?xml")):
-            raise ValueError("Downloaded content is not a CSV")
-        first = next((row for row in csv.reader(text.splitlines()) if row and any(_clean(value) for value in row)), None)
-        if not first or not _clean(first[0]):
+        # Validate every record before replacing the existing dictionary. The
+        # remote updater accepts a named tag column or a headerless multi-column
+        # TagComplete CSV; one-column dictionaries require an explicit header.
+        header = None
+        found = False
+        try:
+            with path.open("rb") as raw:
+                if raw.read(3) in (b"\xef", b"\xef\xbb"):
+                    raise ValueError("Downloaded CSV is not UTF-8")
+            with path.open("r", encoding="utf-8-sig", newline="") as handle:
+                reader = csv.reader(handle, strict=True)
+                first = True
+                for row in reader:
+                    if any("\0" in field for field in row):
+                        raise ValueError("Downloaded file is not a text CSV")
+                    if not row or not any(_clean(field) for field in row):
+                        continue
+                    if first:
+                        first = False
+                        prefix = _clean(row[0]).lower()
+                        if prefix.startswith(("<!doctype html", "<html", "<?xml", '{"', '["', "[{")):
+                            raise ValueError("Downloaded content is not a CSV")
+                        if _normalise_header(row[0]) in _TAG_KEYS:
+                            header = [_normalise_header(value) for value in row]
+                            continue
+                    if not _clean(row[0]) or _clean(row[0]).startswith("#"):
+                        continue
+                    if header is None and (
+                        len(row) < 2 or (_clean(row[1]) and _to_category(row[1]) is None)
+                    ):
+                        raise ValueError("Downloaded content is not a CSV: missing tag or category columns")
+                    if header is not None and len(header) > 1 and len(row) < 2:
+                        raise ValueError("Downloaded content is not a CSV: incomplete row")
+                    found = True
+        except UnicodeDecodeError as exc:
+            raise ValueError("Downloaded CSV is not UTF-8") from exc
+        except csv.Error as exc:
+            raise ValueError("Downloaded content is not a CSV") from exc
+        if not found:
             raise ValueError("Downloaded CSV contains no usable rows")
 
     def update(self, session: Any, url: str, target_name: str, *, timeout: tuple[int, int] = (10, 90)) -> dict[str, Any]:

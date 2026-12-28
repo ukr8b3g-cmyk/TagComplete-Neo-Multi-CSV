@@ -694,22 +694,21 @@ class FastSearchQueryMixin:
         }
 
     def clear(self, *, disk: bool = True) -> dict[str, int]:
-        with self._lock:
-            memory_count = len(self._memory) + len(self._file_memory)
-            self._memory.clear()
-            self._file_memory.clear()
         deleted = 0
-        if disk:
-            for folder in (
-                self.index_cache_dir,
-                self.file_cache_dir,
-            ):
-                for path in folder.glob("*.pkl"):
-                    try:
-                        path.unlink()
-                        deleted += 1
-                    except OSError:
-                        pass
+        with self._disk_lock:
+            with self._lock:
+                self._cache_generation += 1
+                memory_count = len(self._memory) + len(self._file_memory)
+                self._memory.clear()
+                self._file_memory.clear()
+            if disk:
+                for folder in (self.index_cache_dir, self.file_cache_dir):
+                    for path in folder.glob("*.pkl"):
+                        try:
+                            path.unlink()
+                            deleted += 1
+                        except OSError:
+                            pass
         return {
             "memory_entries": memory_count,
             "disk_files": deleted,

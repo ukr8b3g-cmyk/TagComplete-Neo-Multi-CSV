@@ -14,7 +14,7 @@ New tag selections default to tags_merged_dedup.csv only. Choose additional dict
 
 # TagComplete Neo Multi-CSV
 
-**最新リリース: v1.2.4**
+**main ブランチ: v1.2.5 / 最新タグ付きリリース: v1.2.4**
 
 **[English](#english)**
 
@@ -57,6 +57,12 @@ controls are intentionally hidden in the current release.
 v1.2.1には以下の①〜⑦と新版辞書を含みます。旧v1.2.0 ZIPは固定されており、これらを含みません。
 
 ### What's New
+
+#### v1.2.5 — 安定性・互換性改善（main）
+
+- リモートCSVの全体検証、プリセットの安全な保存・置換、履歴の同時更新と特殊文字リセット、キャッシュクリアの競合を修正しました。
+- Gradioの遅延マウントとGradio 3のドロップダウン互換修正を統合しました。
+- リモートから更新する1列の辞書には明示的なタグ列ヘッダーが必要です。従来のヘッダーなし複数列CSVやローカルCSVの読込は維持します。
 
 #### v1.2.4 — 2026-12-02 · 短い英字とひらがなの検索
 
@@ -731,6 +737,12 @@ CSV選択、候補表示、LoRA・Embedding・Wildcard補完、設定保存を�
 The v1.2.1 archive includes fixes 1–7 and the updated dictionaries. The old v1.2.0 archive remains fixed and does not include them.
 
 ### What's New
+
+#### v1.2.5 — Stability and compatibility (main)
+
+- Validate complete remote CSVs; protect preset replacement and settings saves, concurrent history updates, special-character resets, and cache clearing during an index build.
+- Preserve autocomplete on lazy UI remounts and migrate Gradio 3 dropdown values.
+- Remote single-column dictionaries require an explicit tag header. Existing headerless multi-column TagComplete CSVs and local CSV loading remain supported.
 
 #### v1.2.4 — 2026-12-02 · Short English queries and kana search
 

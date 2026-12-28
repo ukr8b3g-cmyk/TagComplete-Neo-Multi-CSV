@@ -24,6 +24,7 @@ def transaction(db=db_file):
         cursor.execute("COMMIT")
     except sqlite3.Error as e:
         print("Tag Autocomplete: Frequency database error:", e)
+        raise
     finally:
         if conn:
             conn.close()
@@ -148,22 +149,18 @@ class TagFrequencyDb:
                     yield (name, kind, *found.get((name, kind), (0, None)))
 
     def increase_tag_count(self, tag, ttype, negative=False):
-        pos_count = self.get_tag_count(tag, ttype, False)[0]
-        neg_count = self.get_tag_count(tag, ttype, True)[0]
-
-        if negative:
-            neg_count += 1
-        else:
-            pos_count += 1
-
+        pos, neg = (0, 1) if negative else (1, 0)
         with transaction() as cursor:
             cursor.execute(
-                f"""
-            INSERT OR REPLACE
-            INTO tag_frequency (name, type, count_pos, count_neg)
-            VALUES (?, ?, ?, ?)
-            """,
-                (tag, ttype, pos_count, neg_count),
+                """
+                INSERT INTO tag_frequency (name, type, count_pos, count_neg)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(name, type) DO UPDATE SET
+                    count_pos = COALESCE(tag_frequency.count_pos, 0) + excluded.count_pos,
+                    count_neg = COALESCE(tag_frequency.count_neg, 0) + excluded.count_neg,
+                    last_used = CURRENT_TIMESTAMP
+                """,
+                (tag, ttype, pos, neg),
             )
 
     def reset_tag_count(self, tag, ttype, positive=True, negative=False):
@@ -173,6 +170,8 @@ class TagFrequencyDb:
             set_str = "count_pos = 0"
         elif negative:
             set_str = "count_neg = 0"
+        else:
+            return
 
         with transaction() as cursor:
             cursor.execute(

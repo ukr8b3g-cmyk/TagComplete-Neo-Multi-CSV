@@ -255,7 +255,7 @@ function increaseUseCount(tagName, type, negative = false) {
 }
 // Get use count of tag from the database
 async function getUseCount(tagName, type, negative = false) {
-    const response = await fetchTacAPI(`tacapi/v1/get-use-count?tagname=${tagName}&ttype=${type}&neg=${negative}`, true, false);
+    const response = await fetchTacAPI(`tacapi/v1/get-use-count?tagname=${encodeURIComponent(tagName)}&ttype=${type}&neg=${negative}`, true, false);
     // Guard for no db
     if (response == null) return null;
     // Result
@@ -278,7 +278,8 @@ async function getAllUseCounts() {
     return mapUseCountArray(response["result"], true);
 }
 async function resetUseCount(tagName, type, resetPosCount, resetNegCount) {
-    await putTacAPI(`tacapi/v1/reset-use-count?tagname=${tagName}&ttype=${type}&pos=${resetPosCount}&neg=${resetNegCount}`);
+    const response = await putTacAPI(`tacapi/v1/reset-use-count?tagname=${encodeURIComponent(tagName)}&ttype=${type}&pos=${resetPosCount}&neg=${resetNegCount}`);
+    return response?.ok === true;
 }
 
 function createTagUsageTable(tagCounts) {
