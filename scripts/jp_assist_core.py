@@ -960,6 +960,14 @@ class RemoteUpdater:
         # Validate every record before replacing the existing dictionary. The
         # remote updater accepts a named tag column or a headerless multi-column
         # TagComplete CSV; one-column dictionaries require an explicit header.
+        def checked_lines(handle):
+            # Some Python csv implementations reject NUL before yielding a
+            # row; validate raw decoded lines consistently on every platform.
+            for line in handle:
+                if "\0" in line:
+                    raise ValueError("Downloaded file is not a text CSV")
+                yield line
+
         header = None
         found = False
         try:
@@ -967,11 +975,9 @@ class RemoteUpdater:
                 if raw.read(3) in (b"\xef", b"\xef\xbb"):
                     raise ValueError("Downloaded CSV is not UTF-8")
             with path.open("r", encoding="utf-8-sig", newline="") as handle:
-                reader = csv.reader(handle, strict=True)
+                reader = csv.reader(checked_lines(handle), strict=True)
                 first = True
                 for row in reader:
-                    if any("\0" in field for field in row):
-                        raise ValueError("Downloaded file is not a text CSV")
                     if not row or not any(_clean(field) for field in row):
                         continue
                     if first:
